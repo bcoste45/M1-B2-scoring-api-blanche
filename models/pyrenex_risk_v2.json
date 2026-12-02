@@ -1,0 +1,64 @@
+{
+  "model_name": "pyrenex_risk_v2",
+  "model_version": "v2.0.0",
+  "config_name": "balanced",
+  "created_at": "2026-12-02T07:57:26.954493+00:00",
+  "sklearn_version": "1.5.1",
+  "python_version": "3.11.2",
+  "dataset_sha256": "1a7e6c440473b95e0b1e294f8d536212f0ff0e5e79e1f112654abb768b0cbf7f",
+  "hyperparameters": {
+    "n_estimators": 200,
+    "max_depth": 10,
+    "min_samples_leaf": 10,
+    "class_weight": "balanced",
+    "random_state": 42,
+    "n_jobs": -1
+  },
+  "metrics_test_internal": {
+    "f1_macro": 0.6154,
+    "roc_auc": 0.7445
+  },
+  "feature_columns": {
+    "numeric": [
+      "loan_amnt",
+      "int_rate",
+      "installment",
+      "annual_inc",
+      "dti",
+      "delinq_2yrs",
+      "fico_range_low",
+      "revol_util"
+    ],
+    "categorical": [
+      "term",
+      "grade",
+      "emp_length",
+      "home_ownership",
+      "verification_status",
+      "purpose"
+    ]
+  },
+  "target": {
+    "column": "loan_status",
+    "mapping": {
+      "Fully Paid": 0,
+      "Charged Off": 1
+    }
+  },
+  "metrics_holdout": {
+    "f1_macro": 0.6106,
+    "f1_default": 0.4349,
+    "roc_auc": 0.7346,
+    "recall_default": 0.6491,
+    "confusion_matrix": [
+      [
+        3423,
+        1474
+      ],
+      [
+        387,
+        716
+      ]
+    ]
+  }
+}
