@@ -12,6 +12,9 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends
+from fastapi.security import HTTPBearer
+from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from app.middleware import LoggingMiddleware
@@ -70,6 +73,15 @@ app = FastAPI(
 )
 app.add_middleware(LoggingMiddleware)
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],   # liste explicite, jamais "*" en prod
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+bearer_scheme = HTTPBearer(auto_error=False)  # pré-câblage Swagger, aucune vérification
 
 # --- Routes -----------------------------------------------------------------
 
@@ -84,23 +96,45 @@ async def health() -> HealthResponse:
 
 @app.get("/info")
 async def info() -> dict:
-    """Return loaded model metadata.
+    """Expose loaded model + API version metadata."""
+    logger.debug("info")
+    return {        
+        "model_name": app.state.metadata["model_name"],              # "pyrenex_risk_v2"
+        "model_version": app.state.metadata["model_version"],        # "v2.0.0"
+        "created_at": app.state.metadata["created_at"],
+        "sklearn_version": app.state.metadata["sklearn_version"],
+        "dataset_sha256": app.state.metadata["dataset_sha256"],
+        "metrics_holdout": app.state.metadata["metrics_holdout"],                            
+        "api_version": app.version,                                  # "0.1.0"
+    }
 
-    TODO — Return the 5 required metadata keys (model_version, created_at,
-    sklearn_version, dataset_sha256, metrics_holdout) plus api_version.
-    """
-    # TODO — Implement (cf. mini-cours 05_Versionning_modele_essentiel.md)
-    raise NotImplementedError("Implement /info endpoint")
-
-
-@app.post("/predict", response_model=Prediction, status_code=status.HTTP_200_OK)
+@app.post("/predict", response_model=Prediction, dependencies=[Depends(bearer_scheme)], status_code=status.HTTP_200_OK)
 async def predict(application: LoanApplication, request: Request) -> Prediction:
     """Predict default risk for one loan application.
 
     TODO — Implement:
       1. Convert application to a single-row DataFrame
-      2. Call model.predict() and model.predict_proba()
+      2. Call model.predict() and model.predict_proba() (app.state.model)
       3. Return Prediction with request_id from request.state
+
+      POST /predict : 
+      body strict avec au moins une borne sur un champ numérique 
+      (par exemple gt=0 sur loan_amnt) ; 
+      retourne {"prediction": 0|1, "probability": float, "model_version": str, "request_id": str} ; 
+      422 sur entrée invalide, 
+      500 sur erreur modèle. 
     """
     # TODO — Implement (cf. mini-cours 01_FastAPI_Pydantic_ml_essentiel.md)
+    #Convert application to a single-row DataFrame
+    df = pd.DataFrame([application.model_dump()])
+    # Call model.predict() and model.predict_proba() 
+    pred = app.state.model.predict(df)[0]
+    proba = app.state.model.predict_proba(df)[0][1]
+
+    return Prediction(
+        prediction=pred,
+        probability= round(proba,4),
+        model_version=app.state.metadata["model_version"],
+        request_id= request.state.request_id
+    )
     raise NotImplementedError("Implement /predict endpoint")
