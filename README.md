@@ -1,132 +1,37 @@
 # M1-B2 — Packager le modèle Pyrenex et l'exposer en API conteneurisée
 
-> **Repo template GitHub.** Clique sur **« Use this template »** en haut à
-> droite de cette page, puis **Create a new repository**. Nomme-le
-> `M1-B2-scoring-api-<prenom>` sur **ton** compte GitHub personnel, clone-le,
-> et travaille dedans. Travail individuel.
 
-L'énoncé complet est publié sur **Simplonline** : c'est lui qui fait foi pour
-les livrables et les critères. Ce README est ton tableau de bord au quotidien.
-Le travail se fait en 2 séances : séance 1 (le squelette tourne), séance 2
-(challenge seuil, tests, logs, doc, rendu). Les durées sont dans l'énoncé.
-
-**Seul `main` est corrigé.** Si tu travailles sur une branche, merge-la dans
-`main` avant le rendu.
-
+## Schéma d'architecture Mermaid
+```mermaid
 ---
 
-## Démarrage
+---
+flowchart LR
 
-```bash
-# 0. Clone ton repo perso fraîchement créé
-git clone git@github.com:<ton-user>/M1-B2-scoring-api-<prenom>.git
-cd M1-B2-scoring-api-<prenom>
+    
+    subgraph DOCKER["Réseau Docker<br> Container pyrenex-api, port 8000"]
+        API["API<br>FastAPI + predict"]
+        SWAGGER["Swagger"]
+    end
+    SWAGGER --> |"/predict "| API
+    
+    subgraph VD["Volumes Docker"]
+        MODELS[("models <br> "Modèle pyrenex_risk_v2 <br>joblib + json"")]
+        LOGS[("logs <br> api.log")]
+    end
 
-# 1. Environnement virtuel (Python 3.11)
-python -m venv .venv && source .venv/bin/activate     # Linux/macOS
-# .venv\Scripts\activate                              # Windows
+    API --> MODELS
+    API --> LOGS
+    MODELS --> |"joblib.load()"| API
 
-# 2. Dépendances
-pip install -r requirements.txt
-#    Option uv : `uv venv` n'embarque PAS pip, il faut donc `uv pip` :
-# uv venv --python 3.11 && source .venv/bin/activate
-# uv pip install -r requirements.txt
+    API --> |"healthcheck"| API
+    
 
-# 3. Ton modèle de M1-B1 (voir la section suivante), puis ajoute-le à Git
-#    Adapte le chemin vers ton repo M1-B1 (ici : un dossier voisin).
-cp ../M1-B1-scoring-<prenom>/models/pyrenex_risk_v2.joblib ./models/
-cp ../M1-B1-scoring-<prenom>/models/pyrenex_risk_v2.json   ./models/
-git add models/ && git commit -m "chore(model): add M1-B1 model and metadata"
+    User(["Utilisateur"])
+
+    User --> |"http://localhost:8000/docs Swagger "| SWAGGER
+    User --> |" POST http://localhost:8000/predict "| API
 ```
-
----
-
-## Le modèle (depuis M1-B1)
-
-Le service ne démarre pas sans `models/pyrenex_risk_v2.joblib` et
-`models/pyrenex_risk_v2.json`. Les deux fichiers sont **committés dans ton
-repo** : ils sont nécessaires au build Docker et à la correction.
-
-Si ton modèle de M1-B1 manque ou ne se charge pas, écris à la formatrice, en
-message privé ou dans le fil Discord du brief, au choix : elle t'envoie un
-modèle de référence (mêmes noms de fichiers, mêmes versions de bibliothèques).
-Sans modèle, `pytest -v` donne 1 `SKIPPED` (test de contrat) et 3 erreurs
-(tests d'API) : ce n'est pas un succès.
-
-Les métadonnées `.json` ont une clé `feature_columns` qui contient deux listes,
-`numeric` et `categorical` : ton schéma Pydantic doit les refléter.
-
-Les versions de `scikit-learn`, `pandas`, `numpy` et `joblib` de
-`requirements.txt` sont celles de M1-B1. Si tu en changes une, tu peux casser
-le chargement de ton modèle.
-
----
-
-## Première vérification : le test de contrat
-
-Une fois ton modèle dans `models/` et `valid_payload` complété dans
-`tests/conftest.py` (une ligne du holdout de M1-B1 sans valeur vide : `emp_length` et `revol_util` y sont parfois vides), lance :
-
-```bash
-pytest tests/test_model_contract.py -v
-```
-
-Il doit passer (`PASSED`, pas `SKIPPED`) avant que tu écrives la moindre
-route. S'il est rouge, le problème vient du modèle ou de son packaging, pas de
-l'API. Un `pytest -v` complet lance de toute façon ce test en premier.
-
----
-
-## Ordre des tâches
-
-Le détail, les durées et les critères sont dans l'énoncé Simplonline.
-
-**Séance 1**
-
-1. Reprise du modèle : copie, première vérification (test de contrat), prédiction de référence identique à celle de ton notebook M1-B1
-2. Squelette FastAPI : `/health`, `/info`, `/predict` (mini-cours 01)
-3. Dockerfile minimal : build, run, `curl /health` (mini-cours 02)
-
-**Séance 2**
-
-8. En ouverture : challenge seuil, dans ton repo M1-B1 (section suivante)
-4. Tests pytest : test de contrat d'abord, puis au moins 3 tests d'API, en local et dans le container (mini-cours 03)
-5. Loguru : enrichir le middleware fourni (mini-cours 04)
-6. README et versionning : schéma Mermaid, démarrage en 3 commandes, `curl /predict`, tag `v0.1.0-api` (mini-cours 05)
-
-7. Finitions : relecture, imports, type hints, 3 preuves dans le README, tag poussé, lien déposé sur Simplonline. La formatrice présente aussi quelques points communs vus à la correction de M1-B1 : elle expose, personne n'est interrogé, le résumé est posté dans le fil.
-
-Pour t'aider : Swagger sur `http://localhost:8000/docs`, les mini-cours de
-[`./ressources/`](./ressources/), puis le fil Discord du brief.
-
----
-
-## Challenge seuil (tâche 8, obligatoire, non noté)
-
-À faire **dans ton repo M1-B1**, avec ton modèle promu `models/pyrenex_risk_v2.joblib`.
-La question du client : *un défaut coûte 5 fois plus cher qu'un bon client refusé.
-À partir de quelle probabilité de défaut refuse-t-on le prêt ?*
-
-1. **Test interne seulement.** Refais le split de la tâche 3 de M1-B1, mêmes
-   paramètres (`test_size=0.2`, `stratify=y`, `random_state=42`), sur
-   `data/lending_club_train.csv`. Le holdout ne sert pas encore.
-2. Calcule `p = pipeline.predict_proba(X_test)[:, 1]`. Pour chaque seuil
-   0,3 / 0,5 / 0,7 : `y_pred = (p >= seuil).astype(int)`, puis précision et
-   rappel de la classe défaut (`precision_score`, `recall_score`) et nombre de
-   refus (`y_pred.sum()`).
-3. Calcule l'accuracy de la règle « tout accepter » (`y_pred` = que des 0) et
-   compare-la à celle de ton modèle à 0,5.
-4. **Choisis ton seuil et écris-le** dans `verdict.md` avant l'étape 5.
-5. Applique ce seuil **une seule fois** au holdout : rappel et précision de la
-   classe défaut tiennent-ils ?
-
-Rendu : section « Seuil » de `verdict.md` (M1-B1), 5 lignes : le seuil retenu et
-pourquoi (avec le coût 5:1), ce qu'il coûte en nombre de refus, ce qu'a donné le
-holdout, et ce que l'accuracy cache sur ce dataset. Commit et push sur `main`.
-
-Piège : choisir le seuil en regardant le holdout, c'est se noter sur la copie
-corrigée. Le holdout confirme, il ne choisit pas.
-
 ---
 
 ## Structure du repo
@@ -143,96 +48,228 @@ M1-B2-scoring-api-<prenom>/
 │   ├── conftest.py              # fixtures pytest (client + valid_payload)
 │   ├── test_model_contract.py   # test 0 : valide le .joblib avant l'API
 │   └── test_api.py              # tests routes /health, /info, /predict
-├── models/                      # ton .joblib + .json depuis M1-B1 (committés)
+├── models/                      
 │   └── .gitkeep
+│   └── pyrenex_risk_v2.joblib
+│   └── pyrenex_risk_v2.json
 ├── logs/                        # logs rotatifs (ignorés par Git)
 │   └── .gitkeep
-├── ressources/                  # mini-cours d'appui (lecture juste-à-temps)
-├── Dockerfile                   # à compléter (cf. ressources/02)
+│   └── api.log
+├── ressources/                  
+├── Dockerfile                   
 ├── .dockerignore
 ├── .gitignore
 ├── requirements.txt
-└── README.md                    # ce fichier
+└── README.md                    
+```
+
+
+---
+
+Dans le README du repo, au-dessus de « Preuves » : 
+un schéma Mermaid (client, API, modèle) ; 
+« Démarrage » en 3 commandes maximum (docker build, docker run, curl /health) ; 
+un exemple curl /predict complet ; 
+« Versionning » (retrouver la version du modèle depuis /info et le tag git) ; 
+« Préparation M5 » en 5 lignes. 
+Pose le tag git v0.1.0-api sur le commit final.
+
+
+## Démarrage
+
+```bash
+
+# 1. Environnement virtuel (Python 3.11)
+#python -m venv .venv && source .venv/bin/activate     # Linux/macOS
+ .venv\Scripts\activate                              # Windows
+
+# 2. Dépendances
+pip install -r requirements.txt
+#    Option uv : `uv venv` n'embarque PAS pip, il faut donc `uv pip` :
+# uv venv --python 3.11 && source .venv/bin/activate
+# uv pip install -r requirements.txt
+
+#Construction de l'image Docker
+docker build -t pyrenex-risk-api:v0.1.0 .  
+#Lancement
+docker run -d -p 8000:8000 --name pyrenex-api pyrenex-risk-api:v0.1.0                                           
+#Test health
+curl -X 'GET' 'http://localhost:8000/health' -H 'accept: */*'
 ```
 
 ---
 
-## Mini-cours d'appui
+## Première vérification : le test de contrat
 
-| Tâche | Mini-cours |
-|---|---|
-| Routes FastAPI + Pydantic ML | [`01_FastAPI_Pydantic_ml_essentiel.md`](./ressources/01_FastAPI_Pydantic_ml_essentiel.md) |
-| Dockerfile Python production | [`02_Dockerfile_Python_essentiel.md`](./ressources/02_Dockerfile_Python_essentiel.md) |
-| Tests pytest + TestClient | [`03_Pytest_TestClient_essentiel.md`](./ressources/03_Pytest_TestClient_essentiel.md) |
-| Loguru middleware structuré | [`04_Loguru_middleware_essentiel.md`](./ressources/04_Loguru_middleware_essentiel.md) |
-| Versionning modèle | [`05_Versionning_modele_essentiel.md`](./ressources/05_Versionning_modele_essentiel.md) |
+```bash
+pytest tests/test_model_contract.py -v
+```
 
-Ordre de mobilisation : [`./ressources/README.md`](./ressources/README.md).
+```bash
+collected 1 item                                                                                                        
 
----
+tests/test_model_contract.py::test_model_contract PASSED                                                          [100%]
 
-## Conventions de code
+================================================== 1 passed in 5.37s ===================================================
 
-- Python 3.11
-- Type hints sur toutes les signatures publiques
-- Pas de `print` : utiliser Loguru
-- `pathlib.Path` pour les chemins (pas de `os.path`)
-- Tests pytest avec fixtures (pas de boilerplate dupliqué)
-- Loguru en JSON (`serialize=True`) sur fichier, coloré en console
-- Messages de commit au format `type(scope): description`
+```
+
 
 ---
 
-## Rendu
+## Exemple curl /predict
+```bash 
+curl -X 'POST' 'http://localhost:8000/predict' -H 'accept: */*' -H 'Content-Type: application/json' \
+  -d '{
+  "loan_amnt": 500,
+  "term": "36 months",
+  "int_rate": 50,
+  "installment": 2000,
+  "grade": "F",
+  "emp_length": "string",
+  "home_ownership": "MORTGAGE",
+  "annual_inc": 10000,
+  "verification_status": "Not Verified",
+  "purpose": "string",
+  "dti": 50,
+  "delinq_2yrs": 10,
+  "fico_range_low": 1000,
+  "revol_util": 100
+}'
+```
 
-Tout est sur `main`, avec le tag `v0.1.0-api` poussé (`git push --tags`).
-Tu déposes le **lien de ton repo sur Simplonline**. Pas d'envoi par mail ni
-par Discord.
+Réponse :
+```json
+{
+  "prediction": 1,
+  "probability": 0.6865,
+  "model_version": "v2.0.0",
+  "request_id": "3e849ae5-c361-469e-aabc-b94112087c20"
+}
+```
 
-Avant de déposer :
+## Versionning
 
-- [ ] `pytest tests/test_model_contract.py -v` passe en premier, puis `pytest -v` est vert en local
-- [ ] `pytest -v` est vert aussi dans le container
-- [ ] `docker ps` affiche `(healthy)` pour ton conteneur
-- [ ] Les 3 preuves ci-dessous sont collées dans ce README
-- [ ] `models/pyrenex_risk_v2.joblib` et `.json` sont committés ; `logs/*.log` ne l'est pas
-- [ ] Le tag `v0.1.0-api` est visible sur GitHub
-- [ ] `main` contient tout (vérifie sur GitHub, branche `main`)
+```bash
+curl -X 'GET' 'http://localhost:8000/info' -H 'accept: */*'
+```
+Réponse :
+```json
+{
+  "model_name": "pyrenex_risk_v2",
+  "model_version": "v2.0.0",
+  "created_at": "2026-12-02T07:57:26.954493+00:00",
+  "sklearn_version": "1.5.1",
+  "dataset_sha256": "1a7e6c440473b95e0b1e294f8d536212f0ff0e5e79e1f112654abb768b0cbf7f",
+  "metrics_holdout": {
+    "f1_macro": 0.6106,
+    "f1_default": 0.4349,
+    "roc_auc": 0.7346,
+    "recall_default": 0.6491,
+    "confusion_matrix": [
+      [
+        3423,
+        1474
+      ],
+      [
+        387,
+        716
+      ]
+    ]
+  },
+  "api_version": "0.1.0"
+}
+```
+Model_version = v2.0.0
 
----
 
 ## Preuves (à la place d'une démo)
 
-Colle ici, sous chaque titre, ce que tu obtiens sans travail supplémentaire.
-La doc de ton service (schéma Mermaid, démarrage en 3 commandes, exemple
-`curl`, versionning, préparation M5) s'écrit dans ce même README, au-dessus de
-cette section.
-
 ### 1. Sortie de `pytest -v`
 
+Local :
 ```text
-(colle la sortie ici)
+collected 6 items                                                                                                       
+
+tests/test_model_contract.py::test_model_contract PASSED                                                          [ 16%]
+tests/test_api.py::test_health_returns_ok PASSED                                                                  [ 33%]
+tests/test_api.py::test_predict_valid_payload PASSED                                                              [ 50%]
+tests/test_api.py::test_predict_missing_field_returns_422 PASSED                                                  [ 66%]
+tests/test_api.py::test_predict_wrong_type_field_422 PASSED                                                       [ 83%]
+tests/test_api.py::test_info_ok PASSED                                                                            [100%]
+
+================================================== 6 passed in 1.85s ===================================================
+
+```
+
+Container Docker :
+```bash
+docker run --rm -v "${PWD}/tests:/home/appuser/app/tests" pyrenex-risk-api:v0.1.0 pytest -v -p no:cacheprovider 
+```
+
+```text
+collecting ... collected 6 items
+
+tests/test_model_contract.py::test_model_contract PASSED                 [ 16%]
+tests/test_api.py::test_health_returns_ok PASSED                         [ 33%]
+tests/test_api.py::test_predict_valid_payload PASSED                     [ 50%]
+tests/test_api.py::test_predict_missing_field_returns_422 PASSED         [ 66%]
+tests/test_api.py::test_predict_wrong_type_field_422 PASSED              [ 83%]
+tests/test_api.py::test_info_ok PASSED                                   [100%]
+
+============================== 6 passed in 1.02s ===============================
 ```
 
 ### 2. Un `curl` sur `/predict` avec sa réponse
 
-```text
-(colle la commande et la réponse JSON ici)
+```bash
+curl -X 'POST' \
+  'http://localhost:8000/predict' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "loan_amnt": 500,
+  "term": "36 months",
+  "int_rate": 50,
+  "installment": 2000,
+  "grade": "F",
+  "emp_length": "string",
+  "home_ownership": "MORTGAGE",
+  "annual_inc": 10000,
+  "verification_status": "Not Verified",
+  "purpose": "string",
+  "dti": 50,
+  "delinq_2yrs": 10,
+  "fico_range_low": 1000,
+  "revol_util": 100
+}' 
+
+```
+Réponse:
+```json
+{
+  "prediction": 1,
+  "probability": 0.6865,
+  "model_version": "v2.0.0",
+  "request_id": "3e849ae5-c361-469e-aabc-b94112087c20"
+}
 ```
 
 ### 3. Extrait de `logs/api.log` (5 à 10 lignes)
 
-```text
-(colle ici le résultat de : tail -n 8 logs/api.log)
+```bash
+tail -n 8 logs/api.log 
+```
+```
+{"text": "2026-12-08 14:08:53.812 | INFO     | app.main:lifespan:65 - Model released\n", "record": {"elapsed": {"repr": "0:00:02.570953", "seconds": 2.570953}, "exception": null, "extra": {}, "file": {"name": "main.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\main.py"}, "function": "lifespan", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 65, "message": "Model released", "module": "main", "name": "app.main", "process": {"id": 30216, "name": "MainProcess"}, "thread": {"id": 37220, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:08:53.812419+01:00", "timestamp": 1796735333.812419}}}
+{"text": "2026-12-08 14:28:12.847 | INFO     | app.main:lifespan:58 - Model loaded: pyrenex_risk_v2 v2.0.0\n", "record": {"elapsed": {"repr": "0:00:01.789849", "seconds": 1.789849}, "exception": null, "extra": {"name": "pyrenex_risk_v2", "version": "v2.0.0"}, "file": {"name": "main.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\main.py"}, "function": "lifespan", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 58, "message": "Model loaded: pyrenex_risk_v2 v2.0.0", "module": "main", "name": "app.main", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.847463+01:00", "timestamp": 1796736492.847463}}}
+{"text": "2026-12-08 14:28:12.850 | INFO     | app.middleware:dispatch:39 - GET /health 200 0.5ms\n", "record": {"elapsed": {"repr": "0:00:01.792848", "seconds": 1.792848}, "exception": null, "extra": {"request_id": "79d7e050-1b2e-42b8-85de-69767c0497e6", "method": "GET", "path": "/health", "status": 200, "latency_ms": 0.5}, "file": {"name": "middleware.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\middleware.py"}, "function": "dispatch", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 39, "message": "GET /health 200 0.5ms", "module": "middleware", "name": "app.middleware", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.850462+01:00", "timestamp": 1796736492.850462}}}
+{"text": "2026-12-08 14:28:12.912 | INFO     | app.middleware:dispatch:39 - POST /predict 200 57.98ms\n", "record": {"elapsed": {"repr": "0:00:01.854572", "seconds": 1.854572}, "exception": null, "extra": {"request_id": "59cfe0f5-29db-492e-a6a4-e528c2b723bf", "method": "POST", "path": "/predict", "status": 200, "latency_ms": 57.98}, "file": {"name": "middleware.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\middleware.py"}, "function": "dispatch", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 39, "message": "POST /predict 200 57.98ms", "module": "middleware", "name": "app.middleware", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.912186+01:00", "timestamp": 1796736492.912186}}}
+{"text": "2026-12-08 14:28:12.919 | WARNING  | app.middleware:dispatch:39 - POST /predict 422 1.09ms\n", "record": {"elapsed": {"repr": "0:00:01.861393", "seconds": 1.861393}, "exception": null, "extra": {"request_id": "adc154b5-8e67-406b-b33b-3402e7bb9681", "method": "POST", "path": "/predict", "status": 422, "latency_ms": 1.09}, "file": {"name": "middleware.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\middleware.py"}, "function": "dispatch", "level": {"icon": "⚠️", "name": "WARNING", "no": 30}, "line": 39, "message": "POST /predict 422 1.09ms", "module": "middleware", "name": "app.middleware", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.919007+01:00", "timestamp": 1796736492.919007}}}
+{"text": "2026-12-08 14:28:12.923 | WARNING  | app.middleware:dispatch:39 - POST /predict 422 0.71ms\n", "record": {"elapsed": {"repr": "0:00:01.866176", "seconds": 1.866176}, "exception": null, "extra": {"request_id": "79dda3b3-5eae-4bbd-aa74-6b116dd76cb7", "method": "POST", "path": "/predict", "status": 422, "latency_ms": 0.71}, "file": {"name": "middleware.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\middleware.py"}, "function": "dispatch", "level": {"icon": "⚠️", "name": "WARNING", "no": 30}, "line": 39, "message": "POST /predict 422 0.71ms", "module": "middleware", "name": "app.middleware", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.923790+01:00", "timestamp": 1796736492.92379}}}
+{"text": "2026-12-08 14:28:12.928 | INFO     | app.middleware:dispatch:39 - GET /info 200 0.64ms\n", "record": {"elapsed": {"repr": "0:00:01.870446", "seconds": 1.870446}, "exception": null, "extra": {"request_id": "8244305a-e425-4704-8118-8ae3a7e5ac6e", "method": "GET", "path": "/info", "status": 200, "latency_ms": 0.64}, "file": {"name": "middleware.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\middleware.py"}, "function": "dispatch", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 39, "message": "GET /info 200 0.64ms", "module": "middleware", "name": "app.middleware", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.928060+01:00", "timestamp": 1796736492.92806}}}
+{"text": "2026-12-08 14:28:12.932 | INFO     | app.main:lifespan:65 - Model released\n", "record": {"elapsed": {"repr": "0:00:01.874757", "seconds": 1.874757}, "exception": null, "extra": {}, "file": {"name": "main.py", "path": "C:\\Users\\bcoste\\Documents\\Formations\\IA_Simplon\\M1\\M1-B2-scoring-api-blanche\\app\\main.py"}, "function": "lifespan", "level": {"icon": "ℹ️", "name": "INFO", "no": 20}, "line": 65, "message": "Model released", "module": "main", "name": "app.main", "process": {"id": 19704, "name": "MainProcess"}, "thread": {"id": 18408, "name": "Thread-35 (run_blocking_portal)"}, "time": {"repr": "2026-12-08 14:28:12.932371+01:00", "timestamp": 1796736492.932371}}}
 ```
 
 ---
 
-## Bloqué·e ?
-
-1. **Swagger** : ouvre `http://localhost:8000/docs`, souvent le plus rapide pour déboguer.
-2. **Logs** : lis `logs/api.log` pour repérer les exceptions.
-3. **Tests en local d'abord, Docker ensuite** : si `pytest` est rouge en local, inutile de tester Docker.
-4. **`docker logs <container>`** : voir ce que le conteneur raconte au démarrage.
-5. Mini-cours dédiés dans [`./ressources/`](./ressources/).
-6. Demande de l'aide, **à l'oral ou par écrit** dans le fil Discord du brief : les deux se valent. Par écrit, colle la commande lancée et le message d'erreur complet. N'attends pas 30 min sur le même problème.
