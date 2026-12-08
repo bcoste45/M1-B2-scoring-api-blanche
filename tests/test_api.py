@@ -18,32 +18,42 @@ def test_health_returns_ok(client: TestClient) -> None:
 
 def test_predict_valid_payload(client: TestClient, valid_payload: dict) -> None:
     """/predict returns 200 with a well-formed response on valid input.
-
-    TODO — Uncomment once /predict is implemented in app/main.py.
     """
-    # response = client.post("/predict", json=valid_payload)
-    # assert response.status_code == 200
-    # data = response.json()
-    # assert data["prediction"] in (0, 1)
-    # assert 0.0 <= data["probability"] <= 1.0
-    # assert "request_id" in data
-    # assert "model_version" in data
-    pytest.skip("TODO: implement")
+    response = client.post("/predict", json=valid_payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["prediction"] in (0, 1)
+    assert 0.0 <= data["probability"] <= 1.0
+    assert "request_id" in data
+    assert "model_version" in data
 
 
 def test_predict_missing_field_returns_422(
     client: TestClient, valid_payload: dict
 ) -> None:
     """/predict returns 422 on missing required field.
-
-    TODO — Uncomment once /predict is implemented.
     """
-    # invalid = {k: v for k, v in valid_payload.items() if k != "loan_amnt"}
-    # response = client.post("/predict", json=invalid)
-    # assert response.status_code == 422
-    # assert "loan_amnt" in response.text
-    pytest.skip("TODO: implement")
+    invalid = {k: v for k, v in valid_payload.items() if k != "loan_amnt"}
+    response = client.post("/predict", json=invalid)
+    assert response.status_code == 422
+    assert "loan_amnt" in response.text
+
+def test_predict_wrong_type_field_422(client: TestClient, valid_payload: dict)->None:
+    """/predict return 422 on wrong type field."""
+    valid_payload["loan_amnt"] = "abc"
+    response = client.post("/predict", json=valid_payload)    
+    assert response.status_code == 422
+    assert "loan_amnt" in response.text
 
 
-# TODO — Optional: add a /info test (5 required keys + api_version) and an
-# out-of-bounds test (422).
+def test_info_ok(client: TestClient) ->None:
+    """/info returns 200 and 5 required keys and api_version."""
+    response = client.get("/info")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["model_version"] != None
+    assert data["created_at"] != None
+    assert data["sklearn_version"] != None
+    assert data["dataset_sha256"] != None
+    assert data["metrics_holdout"] != None
+    assert data["api_version"] != None
